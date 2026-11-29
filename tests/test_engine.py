@@ -6,6 +6,8 @@ Scenario:
   3. app answers with a spoken reply + follow-up window -> speak_start/end, state followup
   4. follow-up question without the wake word        -> transcript (source=followup)
   5. "Hey Jarvis, check whether ..." in one breath     -> wake, transcript
+  6. a 1.25 s mid-sentence pause, then quieter words   -> still ONE transcript (no early cut-off)
+  7. the same with a 2.5 s pause                       -> the command ends at the pause
 """
 import json
 import os
@@ -94,6 +96,56 @@ w2 = wait_for("wake", 12)
 check("wake on 'Hey Jarvis, check ...' (continuous)", w2, w2 and f"score {w2['score']}")
 tr2 = wait_for("transcript", 25)
 check("continuous transcript keeps the command", tr2 and tr2["text"].lower().startswith("check"), tr2 and tr2["text"])
+
+# A mid-sentence pause (1.25 s, longer than the old 1.0 s endpoint) followed by QUIETER speech (30 % level,
+# like a weak laptop mic) must stay one command instead of being cut off at the pause.
+import numpy as np
+import soundfile as sf
+
+a1, sr1 = sf.read(os.path.join(CLIPS, "continuous.wav"), dtype="int16")
+a2, sr2 = sf.read(os.path.join(CLIPS, "followup.wav"), dtype="int16")
+a1 = a1[:, 0] if a1.ndim > 1 else a1
+a2 = a2[:, 0] if a2.ndim > 1 else a2
+
+
+def voiced_span(a, sr):
+    """First/last sample of the clip that is louder than its silent padding (the clips carry long silent tails)."""
+    fr = int(0.02 * sr)
+    loud = [i for i in range(0, len(a) - fr, fr) if np.sqrt(np.mean(np.square(a[i:i + fr].astype(np.float32)))) > 200]
+    return (loud[0], loud[-1] + fr) if loud else (0, len(a))
+
+
+s1, e1 = voiced_span(a1, sr1)
+s2, e2 = voiced_span(a2, sr2)
+lead = np.zeros(int(0.5 * sr1), np.int16)
+tail = np.zeros(int(3.0 * sr1), np.int16)
+
+
+def clip_with_pause(seconds, name):
+    a = np.concatenate([lead, a1[s1:e1], np.zeros(int(seconds * sr1), np.int16),
+                        (a2[s2:e2].astype(np.float32) * 0.3).astype(np.int16), tail])
+    path = os.path.join(ROOT, "data", "test-out", name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    sf.write(path, a, sr1)
+    return path
+
+
+send(cmd="feed", path=clip_with_pause(1.25, "mid-pause.wav"))
+w3 = wait_for("wake", 12)
+check("wake before a mid-sentence pause", w3, w3 and f"score {w3['score']}")
+tr3 = wait_for("transcript", 30)
+txt3 = (tr3 or {}).get("text", "").lower()
+check("1.25 s pause + quiet words stay ONE command", tr3 and "check" in txt3 and "files" in txt3, tr3 and tr3["text"])
+extra = wait_for("transcript", 5)
+check("no second transcript split off", extra is None, extra and extra.get("text"))
+
+# ...but a clear 2.5 s pause still ends the command (it must not wait forever)
+send(cmd="feed", path=clip_with_pause(2.5, "long-pause.wav"))
+wait_for("wake", 12)
+tr4 = wait_for("transcript", 30)
+txt4 = (tr4 or {}).get("text", "").lower()
+check("2.5 s pause ends the command", tr4 and "check" in txt4 and "files" not in txt4, tr4 and tr4["text"])
+wait_for("state", 15, lambda e: e["state"] == "idle")
 
 send(cmd="speak", text="Right away, sir.", id="a1", kind="ack")
 check("ack spoken", wait_for("speak_end", 20))

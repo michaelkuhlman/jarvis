@@ -41,10 +41,15 @@ build if there is none).
 | "Hey Jarvis, stop" / "cancel" | interrupt and discard |
 | Shift+Enter | new line in the Claude prompt |
 | Right-click | copy the selection, or paste |
+| MUTE (Ctrl+Alt+M) | big button under the reactor: stop / start listening. Turns red while muted |
+| STOP (Ctrl+Alt+S) | big button under the reactor: silence Jarvis, drop a recording or pending send, and interrupt Claude's current task (like Esc in Claude Code) |
 | NEW / RESUME | fresh session / resume the last Jarvis session |
-| MIC / VOICE chips | wake word on/off, spoken replies on/off |
+| MIC / VOICE chips | wake word on/off (same as MUTE), spoken replies on/off |
 | PHONE | pair a phone (QR code) |
-| ⚙ | your name, working folder, voice, speed, wake sensitivity, countdown, follow-up window, speech model |
+| ⚙ | your name, working folder, voice, speed, wake sensitivity, countdown, follow-up window, pause before it stops listening (default 1.6 s), mic boost for quiet mics, speech model |
+
+Jarvis keeps listening through short pauses and soft words once you have started talking, and quiet recordings are
+raised to a normal level before speech-to-text. If it still cuts you off, raise "Pause before I stop listening".
 
 "slash compact" (or any "slash ...") is sent as `/compact`.
 

@@ -150,7 +150,24 @@ button.chip:hover { color: var(--cyan-hi); border-color: var(--line-3); }
 .so-btns { display: flex; gap: 10px; justify-content: center; }
 
 /* ---------- reactor */
-.reactor-block { position: relative; flex: 0 0 auto; height: 318px; display: flex; flex-direction: column; align-items: center; }
+.reactor-block { position: relative; flex: 0 0 auto; height: 370px; display: flex; flex-direction: column; align-items: center; }
+/* big MUTE / STOP buttons under the reactor */
+.big-ctl { display: flex; gap: 12px; margin-top: 12px; width: 100%; max-width: 330px; padding: 0 10px; box-sizing: border-box; }
+.big-btn { flex: 1 1 0; height: 42px; display: flex; align-items: center; justify-content: center; gap: 9px; border-radius: 8px; cursor: pointer;
+  font-family: var(--f-head); font-weight: 700; font-size: 13px; letter-spacing: .22em; padding-left: .22em;
+  color: var(--cyan-hi); border: 1px solid var(--line-2); background: rgba(79,216,255,.07); transition: background .15s, box-shadow .15s, color .15s; }
+.big-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.big-btn:hover { background: rgba(79,216,255,.16); box-shadow: 0 0 14px rgba(79,216,255,.35); }
+.big-btn.mute .ic-off { display: none; }
+.big-btn.mute.muted { color: #fff; background: rgba(255,93,108,.85); border-color: var(--red); box-shadow: 0 0 16px rgba(255,93,108,.5); animation: mutedPulse 2.4s ease-in-out infinite; }
+.big-btn.mute.muted .ic-on { display: none; }
+.big-btn.mute.muted .ic-off { display: block; }
+@keyframes mutedPulse { 50% { box-shadow: 0 0 6px rgba(255,93,108,.25); } }
+.big-btn.stop { color: var(--red); border-color: rgba(255,93,108,.45); background: rgba(255,93,108,.06); }
+.big-btn.stop svg { fill: currentColor; stroke: none; }
+.big-btn.stop:hover { color: #fff; background: rgba(255,93,108,.85); box-shadow: 0 0 16px rgba(255,93,108,.5); }
+.big-btn.stop.armed { color: #fff; background: rgba(255,93,108,.7); border-color: var(--red); }
+.big-btn:active { transform: translateY(1px); }
 #reactor { width: 262px; height: 262px; }
 .state-label { margin-top: -2px; font-family: var(--f-head); font-weight: 700; font-size: 15px; letter-spacing: .38em; color: var(--cyan-hi); text-shadow: 0 0 12px rgba(79,216,255,.6); padding-left: .38em; }
 .state-sub { margin-top: 4px; font-size: 14.5px; color: var(--muted); height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }

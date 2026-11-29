@@ -62,7 +62,8 @@ CONFIG = {
     "voice": "bm_george",  # Kokoro voice
     "speed": 1.0,
     "fx": os.environ.get("JARVIS_VOICE_FX", "1") not in ("0", "false", "off"),  # the scipy voice effect
-    "endpoint_silence": 1.0,  # seconds of quiet that end a command
+    "endpoint_silence": 1.6,  # seconds of quiet that end a command (was 1.0: it cut people off mid-thought)
+    "mic_gain": 1.0,  # software mic boost for speech detection + recording (the wake word always hears the raw mic)
     "no_speech_timeout": 6.0,  # give up if nothing is said after the wake word
     "max_command": 45.0,
     "stt_model": "base.en",  # base.en (fast) | small.en (accurate)
@@ -139,10 +140,30 @@ def trim_log():
         pass
 
 
-def level_from(x_int16):
+def frame_db(x_int16):
     rms = float(np.sqrt(np.mean(np.square(x_int16.astype(np.float32))))) / 32768.0
-    db = 20 * math.log10(rms + 1e-9)
-    return max(0.0, min(1.0, (db + 58) / 46))
+    return 20 * math.log10(rms + 1e-9)
+
+
+def level_from(x_int16):
+    return max(0.0, min(1.0, (frame_db(x_int16) + 58) / 46))
+
+
+def boost(x_int16, gain):
+    if not gain or abs(gain - 1.0) < 1e-3:
+        return x_int16
+    return np.clip(x_int16.astype(np.float32) * gain, -32768, 32767).astype(np.int16)
+
+
+def normalize_level(audio_int16, target=24000, max_gain=6.0):
+    """Bring a quiet recording up to a normal level before speech-to-text (quiet laptop mics)."""
+    if audio_int16 is None or len(audio_int16) == 0:
+        return audio_int16, 1.0
+    peak = float(np.percentile(np.abs(audio_int16.astype(np.float32)), 99.9))
+    if peak < 50 or peak >= target:  # digital silence, or already loud enough
+        return audio_int16, 1.0
+    g = min(max_gain, target / peak)
+    return boost(audio_int16, g), g
 
 
 # ---------------------------------------------------------------- text helpers
@@ -652,6 +673,7 @@ class Listener(threading.Thread):
         self.n = 0
         self.lock = threading.Lock()
         self.pending = None  # deferred state change requested from other threads
+        self.noise_db = -55.0  # running estimate of the room's background level (boosted mic)
 
     def load(self):
         from openwakeword.model import Model
@@ -713,11 +735,15 @@ class Listener(threading.Thread):
     def _process(self, x):
         now = time.monotonic()
         self._apply_pending(now)
-        self.ring.append(x)
-        pred = self.oww.predict(x)
+        pred = self.oww.predict(x)  # raw mic: the wake word threshold was tuned on it
         score = float(max(pred.values())) if pred else 0.0
+        x = boost(x, float(CONFIG.get("mic_gain") or 1.0))
+        self.ring.append(x)
         vad = float(self.vad.predict(x, frame_size=640))
         self.n += 1
+        db = frame_db(x)
+        if self.state == "idle" and vad < 0.2:
+            self.noise_db = 0.97 * self.noise_db + 0.03 * db
         emit("level", mic=round(level_from(x), 3), wake=round(score, 3), vad=round(vad, 2))
 
         if not CONFIG["mic"]:
@@ -757,7 +783,10 @@ class Listener(threading.Thread):
             self.speech_frames += 1
             if self.speech_frames >= 2:
                 self.speech_seen = True
-        if speech:
+        # Once someone is talking, keep listening through soft syllables and trailing words:
+        # a weaker speech score, or a frame clearly louder than the room that still sounds a bit like speech.
+        hold = self.speech_seen and (vad >= 0.3 or (vad >= 0.1 and frame_db(x) >= self.noise_db + 12))
+        if speech or hold:
             self.silence = 0
         else:
             self.silence += 1
@@ -782,6 +811,9 @@ class Listener(threading.Thread):
 
     def _transcribe(self, audio, source):
         try:
+            audio, g = normalize_level(audio)
+            if g > 1.0:
+                log(f"quiet recording, level x{g:.1f} before stt")
             raw, secs = self.stt.transcribe(audio)
             text = clean_transcript(raw)
             if text:
@@ -912,6 +944,7 @@ def transcribe_file(stt, path, sid):
         if len(audio) < SR // 4:
             emit("file_transcript", id=sid, text="", raw="")
             return
+        audio, _g = normalize_level(audio)
         raw, secs = stt.transcribe(audio)
         emit("file_transcript", id=sid, text=clean_transcript(raw), raw=raw, seconds=round(secs, 2))
     except Exception as e:

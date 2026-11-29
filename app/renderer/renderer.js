@@ -137,7 +137,7 @@ const LABELS = {
   speaking: ["SPEAKING", () => ""],
   followup: ["AWAITING", () => "Follow-up? Just speak, no wake word needed."],
   working: ["WORKING", () => ui.lastTool || "Claude is on it…"],
-  off: ["MIC OFF", () => "Wake word paused · click MIC to resume"],
+  off: ["MUTED", () => "Not listening · click MUTED to listen again"],
   error: ["FAULT", () => ui.error],
 };
 
@@ -162,6 +162,26 @@ function updateVisual() {
   live.lastChild.textContent = ui.ptyAlive ? (ui.busy ? "WORKING" : "LINKED") : "OFFLINE";
   $("#chip-mic").className = "chip " + (ui.micOn ? "on" : "off");
   $("#chip-voice").className = "chip " + (ui.ttsOn ? "on" : "off");
+  const mute = $("#btn-mute");
+  mute.classList.toggle("muted", !ui.micOn);
+  $("#btn-mute-lbl").textContent = ui.micOn ? "MUTE" : "MUTED";
+  mute.title = ui.micOn ? "Mute: stop listening for “Hey Jarvis” (Ctrl+Alt+M)" : "Muted. Click to listen again (Ctrl+Alt+M)";
+  $("#btn-stop").classList.toggle("armed", !!(ui.busy || ui.speaking || ui.confirm || ["listening", "transcribing", "followup"].includes(ui.engineState)));
+}
+
+function toggleMute() {
+  setSetting({ mic: !ui.micOn });
+}
+
+async function stopAll() {
+  if (ui.confirm) cancelConfirm("Stopped");
+  const r = await api.invoke("stop:all");
+  if (r && r.interrupted) {
+    ui.busy = false;
+    ui.lastTool = "";
+    addActivity("note", "Stopped. Claude's current task was interrupted.");
+  }
+  flash("Stopped");
 }
 
 function flash(text, ms = 2500) {
@@ -693,6 +713,18 @@ $("#chip-mic").onclick = () => setSetting({ mic: !ui.micOn });
 $("#chip-voice").onclick = () => setSetting({ tts: !ui.ttsOn });
 $("#rp-replay").onclick = () => ui.lastSpoken && api.send("engine", { cmd: "speak", text: ui.lastSpoken, id: "replay", kind: "replay" });
 $("#rp-stop").onclick = () => api.send("engine", { cmd: "stop", reason: "button" });
+$("#btn-mute").onclick = toggleMute;
+$("#btn-stop").onclick = stopAll;
+document.addEventListener("keydown", (e) => {
+  if (!e.ctrlKey || !e.altKey || e.shiftKey || (e.getModifierState && e.getModifierState("AltGraph"))) return;
+  const k = e.code; // layout-independent
+  if (k !== "KeyM" && k !== "KeyS") return;
+  e.preventDefault();
+  e.stopPropagation(); // keep it out of the terminal
+  if (e.repeat) return;
+  if (k === "KeyM") toggleMute();
+  else stopAll();
+}, true);
 $("#btn-settings").onclick = () => ($("#drawer").classList.contains("hidden") ? openDrawer() : closeDrawer());
 $("#dr-close").onclick = closeDrawer;
 $("#drawer").addEventListener("mousedown", (e) => e.target.id === "drawer" && closeDrawer());
@@ -830,6 +862,8 @@ function buildDrawer() {
   row("Wake word", "“Hey Jarvis” · lower = more sensitive", slider("wakeThreshold", 0.3, 0.8, 0.05, (v) => v.toFixed(2)));
   row("Send countdown", "Time to cancel before a voice request is sent", slider("countdownMs", 0, 5000, 250, (v) => (v ? (v / 1000).toFixed(2) + "s" : "instant")));
   row("Follow-up window", "Listen without the wake word after a voice reply", slider("followupSeconds", 0, 15, 1, (v) => (v ? v + "s" : "off")));
+  row("Pause before I stop listening", "How long you can pause mid-sentence · longer = fewer cut-offs", slider("endpointSilence", 0.8, 3, 0.1, (v) => v.toFixed(1) + "s"));
+  row("Mic boost", "For quiet microphones · raises speech detection, not the wake word", slider("micBoost", 1, 4, 0.25, (v) => (v > 1 ? v.toFixed(2) + "×" : "off")));
   row("Speech recognition", "Fast ≈1 s · Accurate ≈3 s (whisper.cpp, offline)", seg("sttModel", [["base.en", "FAST"], ["small.en", "ACCURATE"]]));
 
   sec("YOU");

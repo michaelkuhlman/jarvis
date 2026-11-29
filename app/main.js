@@ -57,6 +57,8 @@ const DEFAULTS = {
   followupSeconds: 8,
   countdownMs: 2000,
   wakeThreshold: 0.5,
+  endpointSilence: 1.6, // seconds of silence before Jarvis decides you have finished speaking
+  micBoost: 1.0, // software mic boost for quiet microphones (1 = off)
   sttModel: "base.en",
   hotkey: "Control+Alt+J",
   fontSize: 14,
@@ -664,8 +666,26 @@ function engineConfig() {
     fx: !!settings.fx,
     mic: !!settings.mic,
     wake_threshold: Number(settings.wakeThreshold),
+    endpoint_silence: Math.min(4, Math.max(0.6, Number(settings.endpointSilence) || DEFAULTS.endpointSilence)),
+    mic_gain: Math.min(4, Math.max(1, Number(settings.micBoost) || 1)),
     stt_model: settings.sttModel,
   };
+}
+
+// The big STOP button: silence Jarvis, drop any recording, and interrupt Claude's current turn (Esc, as in Claude Code).
+function stopEverything(via = "button") {
+  engineCmd({ cmd: "stop", reason: via });
+  engineCmd({ cmd: "cancel" });
+  const wasBusy = busy;
+  if (busy && term) {
+    term.write("\x1b");
+    busy = false; // Claude Code sends no Stop hook for an interrupted turn
+    turnFromVoice = false;
+    turnFromPhone = "";
+    remote.broadcast("busy", { busy: false });
+  }
+  log(`stop everything (${via}${wasBusy ? ", interrupted Claude" : ""})`);
+  return { interrupted: wasBusy };
 }
 
 function engineCmd(obj) {
@@ -925,12 +945,13 @@ ipcMain.on("voice:send", (_e, text) => {
 ipcMain.on("engine", (_e, cmd) => {
   if (cmd && typeof cmd.cmd === "string" && ["ptt", "cancel", "stop", "mic", "speak"].includes(cmd.cmd)) engineCmd(cmd);
 });
+ipcMain.handle("stop:all", () => stopEverything("button"));
 ipcMain.handle("settings:get", () => {
   const { remoteToken, ...pub } = settings; // the renderer never needs the phone token itself
   return { ...pub, hookPort, claudeExe: findClaude(), status: { ...engineStatus }, version: PKG.version, addr: addr() };
 });
 ipcMain.handle("settings:set", (_e, patch) => {
-  const allowed = ["ttsEngine", "piperQuality", "voice", "speed", "fx", "tts", "mic", "acks", "greeting", "followupSeconds", "countdownMs", "wakeThreshold", "sttModel", "fontSize", "phoneSpeakOnPc"];
+  const allowed = ["ttsEngine", "piperQuality", "voice", "speed", "fx", "tts", "mic", "acks", "greeting", "followupSeconds", "countdownMs", "wakeThreshold", "endpointSilence", "micBoost", "sttModel", "fontSize", "phoneSpeakOnPc"];
   for (const k of allowed) if (patch && k in patch) settings[k] = patch[k];
   saveSettings();
   engineCmd(engineConfig());
