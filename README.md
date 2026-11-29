@@ -95,6 +95,15 @@ at the next hourly wake-up if the PC was off). `scripts\update.ps1`:
 Run it by hand: `powershell -ExecutionPolicy Bypass -File scripts\update.ps1` (add `-CheckOnly` to just look).
 Remove the task: `scripts\register-update-task.ps1 -Remove`.
 
+## Uninstall
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Jarvis\scripts\register-update-task.ps1" -Remove
+Get-NetFirewallRule -DisplayName 'Jarvis phone access' | Remove-NetFirewallRule   # as administrator
+```
+
+Then delete the Jarvis folder and the two **Jarvis** shortcuts (desktop, Start menu).
+
 ## How it works
 
 - `app/main.js`: Electron main process. Runs Claude Code in a pseudo-terminal (node-pty + xterm.js), starts the

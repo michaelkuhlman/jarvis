@@ -3,6 +3,11 @@
 Jarvis is a Windows Electron app that wraps Claude Code with a voice interface and a phone companion. Read
 `README.md` first; installing on a new PC is `docs/INSTALL-WITH-CLAUDE.md`.
 
+## Upstream
+
+`UPSTREAM` names the canonical repo (github.com/michaelkuhlman/jarvis). Installs pull from it once a day at 1 PM
+Pacific, so commit and push finished changes there; anything pushed reaches every install within a day.
+
 ## Layout
 
 - `app/main.js`: Electron main process (pty, hook server, engine, phone server wiring, updates notice).
