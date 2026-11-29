@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' data:">
+<title>Jarvis</title>
+<link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/orbitron/500.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/orbitron/700.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/rajdhani/500.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/rajdhani/600.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/rajdhani/700.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/share-tech-mono/400.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+
+<div id="app">
+  <!-- title bar -->
+  <header id="titlebar">
+    <div class="brand">
+      <div class="mini-reactor"><i></i><i></i><i></i></div>
+      <div class="wordmark">JARVIS</div>
+      <div class="sub">CLAUDE&nbsp;CODE&nbsp;INTERFACE</div>
+    </div>
+    <div class="chips">
+      <button class="chip" id="chip-mic" title="Microphone on/off (wake word)"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>MIC</span></button>
+      <button class="chip" id="chip-voice" title="Spoken replies on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span>VOICE</span></button>
+      <span id="flags"></span>
+    </div>
+    <div class="actions">
+      <button class="tb-btn" id="btn-new" title="Start a fresh Claude Code session"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>NEW</span></button>
+      <button class="tb-btn" id="btn-resume" title="Resume the last Jarvis session"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></svg><span>RESUME</span></button>
+      <button class="tb-btn" id="btn-phone" title="Use Jarvis from your phone"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><span>PHONE</span><b class="badge hidden" id="phone-count">0</b></button>
+      <button class="tb-btn" id="btn-settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+      <div class="win-ctl">
+        <button id="win-min" title="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="win-max" title="Maximize"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></svg></button>
+        <button id="win-close" class="close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Claude Code -->
+    <section class="panel term-panel" id="term-panel">
+      <div class="panel-head">
+        <span class="idx">01</span><span class="ttl">CLAUDE CODE</span>
+        <span class="path" id="term-path"></span>
+        <span class="grow"></span>
+        <span class="live" id="term-live"><i></i>LINK</span>
+      </div>
+      <div class="term-wrap"><div id="terminal"></div></div>
+      <div class="session-over hidden" id="session-over">
+        <div class="so-box">
+          <div class="so-title">SESSION ENDED</div>
+          <div class="so-sub" id="so-sub">Claude Code has exited.</div>
+          <div class="so-btns">
+            <button class="btn primary" id="so-new">NEW SESSION</button>
+            <button class="btn" id="so-resume">RESUME LAST</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HUD side -->
+    <aside id="side">
+      <div class="reactor-block" id="reactor-block">
+        <canvas id="reactor"></canvas>
+        <div class="state-label" id="state-label">STANDBY</div>
+        <div class="state-sub" id="state-sub">Say “Hey Jarvis”</div>
+        <button class="talk" id="btn-talk" title="Talk (Ctrl+Alt+J)"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      </div>
+
+      <section class="panel" id="voice-panel">
+        <div class="panel-head"><span class="idx">02</span><span class="ttl">VOICE INPUT</span><span class="grow"></span><span class="tag" id="vi-tag"></span></div>
+        <div class="vi-body">
+          <div class="vi-text placeholder" id="vi-text">Say “Hey Jarvis”, then your request. Or press Ctrl+Alt+J.</div>
+          <div class="vi-bar hidden" id="vi-bar"><i id="vi-bar-fill"></i></div>
+          <div class="vi-btns hidden" id="vi-btns">
+            <button class="btn primary" id="vi-send">SEND <kbd>Enter</kbd></button>
+            <button class="btn" id="vi-edit">EDIT</button>
+            <button class="btn ghost" id="vi-cancel">CANCEL <kbd>Esc</kbd></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="reply-panel">
+        <div class="panel-head"><span class="idx">03</span><span class="ttl">JARVIS</span><span class="grow"></span>
+          <button class="icon-btn" id="rp-replay" title="Say it again"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7Z"/></svg></button>
+          <button class="icon-btn" id="rp-stop" title="Stop speaking"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/></svg></button>
+        </div>
+        <div class="rp-text" id="rp-text">Standing by.</div>
+      </section>
+
+      <section class="panel grow-panel" id="activity-panel">
+        <div class="panel-head"><span class="idx">04</span><span class="ttl">ACTIVITY</span><span class="grow"></span><span class="tag" id="act-count">0</span></div>
+        <ol class="activity" id="activity"></ol>
+      </section>
+
+      <section class="panel" id="telemetry">
+        <div class="panel-head"><span class="idx">05</span><span class="ttl">TELEMETRY</span></div>
+        <div class="tele">
+          <div class="meter"><label>CPU</label><div class="bar"><i id="m-cpu"></i></div><b id="v-cpu">--</b></div>
+          <div class="meter"><label>MEM</label><div class="bar"><i id="m-mem"></i></div><b id="v-mem">--</b></div>
+          <div class="meter"><label>WAKE</label><div class="bar wake"><i id="m-wake"></i><em id="m-wake-th"></em></div><b id="v-wake">--</b></div>
+          <div class="kv"><span>STT</span><b id="v-stt">--</b><span>VOICE</span><b id="v-voice">--</b></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer id="statusbar">
+    <span class="sb-left"><i class="dot" id="sb-dot"></i><span id="sb-status">INITIALIZING</span></span>
+    <span class="sb-mid">CTRL+ALT+J TALK · ESC CANCEL · SHIFT+ENTER NEW LINE · RIGHT-CLICK COPY/PASTE</span>
+    <span class="sb-right"><span id="sb-session">SESSION ——</span><span id="sb-clock">--:--</span></span>
+  </footer>
+</div>
+
+<!-- settings drawer -->
+<div class="drawer hidden" id="drawer">
+  <div class="drawer-box panel">
+    <div class="panel-head"><span class="idx">⚙</span><span class="ttl">SETTINGS</span><span class="grow"></span><button class="icon-btn" id="dr-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="dr-body" id="dr-body"></div>
+  </div>
+</div>
+
+<!-- phone pairing -->
+<div class="drawer hidden" id="phone-drawer">
+  <div class="drawer-box panel">
+    <div class="panel-head"><span class="idx">📱</span><span class="ttl">PHONE</span><span class="grow"></span><button class="icon-btn" id="ph-close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="dr-body" id="ph-body"></div>
+  </div>
+</div>
+
+<!-- first start: what should I call you? -->
+<div class="drawer hidden" id="name-drawer">
+  <div class="drawer-box panel name-box">
+    <div class="panel-head"><span class="idx">◉</span><span class="ttl">INTRODUCTIONS</span></div>
+    <div class="dr-body">
+      <p class="nm-q" id="nm-q">Good day. I'm Jarvis. Before we begin, what should I call you?</p>
+      <input id="nm-input" class="nm-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Your name">
+      <div class="nm-hint" id="nm-hint">Type it, or just say it out loud.</div>
+      <div class="dr-row"><div><span class="lbl">Address me as</span><span class="hint">How Jarvis speaks to you</span></div>
+        <div class="seg" id="nm-addr"><button data-a="sir">SIR</button><button data-a="ma'am">MA'AM</button><button data-a="name">MY NAME</button></div></div>
+      <div class="vi-btns"><button class="btn primary" id="nm-ok">THAT'S ME <kbd>Enter</kbd></button></div>
+    </div>
+  </div>
+</div>
+
+<!-- boot -->
+<div id="boot">
+  <canvas id="boot-reactor"></canvas>
+  <div class="boot-word">JARVIS</div>
+  <div class="boot-sub">CLAUDE CODE VOICE INTERFACE</div>
+  <ol class="boot-log" id="boot-log"></ol>
+</div>
+
+<script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+<script src="../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+<script src="reactor.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

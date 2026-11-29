@@ -1,0 +1,25 @@
+{
+  "name": "jarvis",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Jarvis: a voice-driven HUD around Claude Code for Windows, with a phone companion",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "electron .",
+    "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1"
+  },
+  "dependencies": {
+    "@fontsource/orbitron": "^5.3.0",
+    "@fontsource/rajdhani": "^5.3.0",
+    "@fontsource/share-tech-mono": "^5.3.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron": "^45.5.0",
+    "node-pty": "^1.1.0",
+    "qrcode": "^1.5.4"
+  }
+}

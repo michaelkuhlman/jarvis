@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#02060c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="styles.css">
+<title>Jarvis</title>
+</head>
+<body data-state="connecting">
+<header id="top">
+  <div class="brand">
+    <div class="orb" id="orb"><i></i><b></b></div>
+    <div class="brand-text">
+      <div class="word">JARVIS</div>
+      <div class="status" id="status">CONNECTING…</div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button id="tab-chat" class="on" role="tab">CHAT</button>
+    <button id="tab-screen" role="tab">SCREEN</button>
+  </nav>
+  <button id="menu-btn" class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+</header>
+
+<div id="menu" class="hidden">
+  <button data-act="new">New session</button>
+  <button data-act="resume">Resume last session</button>
+  <label class="opt"><input type="checkbox" id="opt-voice"> <span>Spoken replies on this phone</span></label>
+  <div class="menu-foot" id="menu-foot"></div>
+</div>
+
+<main>
+  <section id="chat" class="view">
+    <ol id="feed"></ol>
+    <div class="empty" id="empty">
+      <div class="empty-orb"></div>
+      <p>Good day. Ask me anything, and Claude Code will handle it on your PC.</p>
+      <p class="dim">Tip: tap the box below, then the microphone on your keyboard to dictate.</p>
+    </div>
+  </section>
+  <section id="screen" class="view hidden">
+    <div id="term-wrap"><div id="term"></div></div>
+    <div class="keys" id="keys">
+      <button data-k="esc">Esc</button>
+      <button data-k="up">↑</button>
+      <button data-k="down">↓</button>
+      <button data-k="enter">Enter</button>
+      <button data-k="tab">Tab</button>
+      <button data-k="1">1</button>
+      <button data-k="2">2</button>
+      <button data-k="3">3</button>
+      <button data-k="ctrl-c">Ctrl C</button>
+      <button id="zoom-out" aria-label="Smaller text">A−</button>
+      <button id="zoom-in" aria-label="Bigger text">A+</button>
+    </div>
+  </section>
+</main>
+
+<footer id="composer">
+  <div class="working hidden" id="working">
+    <span class="dots"><i></i><i></i><i></i></span>
+    <span id="working-text">Claude is working…</span>
+    <button id="stop-btn" type="button">STOP</button>
+  </div>
+  <div class="hint hidden" id="hint"></div>
+  <div class="row">
+    <button id="mic" class="mic" type="button" aria-label="Talk"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <textarea id="input" rows="1" placeholder="Ask Jarvis…" enterkeyhint="send" autocapitalize="sentences" autocomplete="off"></textarea>
+    <button id="send" class="send" type="button" aria-label="Send"><i id="send-bar"></i><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+  </div>
+</footer>
+
+<script src="vendor/xterm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

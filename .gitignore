@@ -1,0 +1,15 @@
+# Per-user state: settings, logs, phone link, update reports. Never committed, never touched by updates.
+/data/
+# Installed by scripts/setup.ps1
+/node_modules/
+/venv/
+/models/
+/whispercpp/
+/.cache/
+# Dev leftovers
+__pycache__/
+*.pyc
+/samples/
+/voice-samples/
+/backups/
+*.log
