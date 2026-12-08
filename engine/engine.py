@@ -542,6 +542,111 @@ class Speaker(threading.Thread):
         rms = float(np.sqrt(np.mean(np.square(seg)))) if filled else 0.0
         self.level = max(0.0, min(1.0, rms * 4.0))
 
+    def _play_stream(self, sd, sentences, rate, t0):
+        """Stream sentence by sentence through PortAudio. PortAudio keeps the device list it saw at start-up, so when the
+        output device changes (headphones in or out, a Bluetooth headset) opening or starting the stream fails with
+        "There is no driver installed" / PaErrorCode -9999, or the old device stops pulling audio. Then the rest of the
+        reply plays through Windows' current default device (winsound) instead of being lost."""
+        with self._buf_lock:
+            self._buf.clear()
+        done = []  # synthesized sentences, kept for the fallback
+        stream = None
+        started = False
+        fallback = None
+        try:
+            try:
+                stream = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", blocksize=1024,
+                                         callback=self._callback)
+            except Exception as e:
+                fallback = f"open failed: {e}"
+            for i, s in enumerate(sentences):
+                if self._stop.is_set():
+                    break
+                audio = self.synth(s)
+                done.append(audio)
+                if i == 0:
+                    log(f"tts first sentence ready in {time.time() - t0:.2f}s")
+                if fallback:
+                    continue
+                with self._buf_lock:
+                    for k in range(0, len(audio), 4096):
+                        self._buf.append(audio[k:k + 4096])
+                if not started:
+                    try:
+                        stream.start()
+                        started = True
+                    except Exception as e:
+                        fallback = f"start failed: {e}"
+            if not fallback:
+                # drain, with a stall guard: a device that vanished mid-reply stops calling back and would hang here
+                last, since = self._buffered(), time.time()
+                while not self._stop.is_set():
+                    left = self._buffered()
+                    if left <= 0:
+                        break
+                    if left != last:
+                        last, since = left, time.time()
+                    elif time.time() - since > 2.0:
+                        fallback = "output device stopped pulling audio"
+                        break
+                    time.sleep(0.03)
+                if not fallback and not self._stop.is_set():
+                    time.sleep(0.12)  # let the device drain
+        finally:
+            with self._buf_lock:
+                left = list(self._buf)
+                self._buf.clear()
+            try:
+                if stream is not None:
+                    if started:
+                        stream.stop()
+                    stream.close()
+            except Exception:
+                pass
+        if fallback and not self._stop.is_set():
+            # what did not play yet: everything when the stream never started, else the unplayed tail
+            rest = np.concatenate(done) if not started and done else (np.concatenate(left) if left else None)
+            log(f"tts audio device problem ({fallback}); playing through the Windows default device")
+            if rest is not None and len(rest):
+                self._play_winsound(rest, rate)
+        return self._stop.is_set()
+
+    def _play_winsound(self, audio, rate):
+        """Play float32 mono audio through the current Windows default output device (works after a device change)."""
+        import winsound
+
+        fd, path = tempfile.mkstemp(prefix="jarvis-say-", suffix=".wav")
+        os.close(fd)
+        try:
+            pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+            with wave.open(path, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(pcm.tobytes())
+            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            hop = max(1, int(rate * 0.05))
+            t_start = time.time()
+            dur = len(audio) / rate
+            while not self._stop.is_set():
+                el = time.time() - t_start
+                if el >= dur + 0.15:
+                    break
+                k = int(el * rate)
+                seg = audio[k:k + hop]
+                self.level = max(0.0, min(1.0, float(np.sqrt(np.mean(np.square(seg)))) * 4.0)) if len(seg) else 0.0
+                time.sleep(0.03)
+            if self._stop.is_set():
+                winsound.PlaySound(None, 0)
+        except Exception:
+            log("winsound fallback error: " + traceback.format_exc())
+        finally:
+            self.level = 0.0
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
     def _buffered(self):
         with self._buf_lock:
             return sum(len(c) for c in self._buf)
@@ -618,37 +723,11 @@ class Speaker(threading.Thread):
                 time.sleep(0.05)
             interrupted = self._stop.is_set()
         else:
-            with self._buf_lock:
-                self._buf.clear()
-            stream = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", blocksize=1024,
-                                     callback=self._callback)
-            started = False
             try:
-                for i, s in enumerate(sentences):
-                    if self._stop.is_set():
-                        break
-                    audio = self.synth(s)
-                    if i == 0:
-                        log(f"tts first sentence ready in {time.time() - t0:.2f}s")
-                    with self._buf_lock:
-                        for k in range(0, len(audio), 4096):
-                            self._buf.append(audio[k:k + 4096])
-                    if not started:
-                        stream.start()
-                        started = True
-                while not self._stop.is_set() and self._buffered() > 0:
-                    time.sleep(0.03)
-                if not self._stop.is_set():
-                    time.sleep(0.12)  # let the device drain
+                interrupted = self._play_stream(sd, sentences, rate, t0)
+            except Exception:
                 interrupted = self._stop.is_set()
-            finally:
-                with self._buf_lock:
-                    self._buf.clear()
-                try:
-                    stream.stop() if started else None
-                    stream.close()
-                except Exception:
-                    pass
+                log("tts playback error: " + traceback.format_exc())
         self.speaking = False
         self.level = 0.0
         emit("speak_end", id=item["id"], kind=item["kind"], interrupted=interrupted)

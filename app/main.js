@@ -875,6 +875,14 @@ function createWindow() {
   });
   win.on("maximize", () => send("win:state", { maximized: true }));
   win.on("unmaximize", () => send("win:state", { maximized: false }));
+  // Repaint after the window comes back (restore / show / un-hide): on Windows, with the GPU compositor under memory
+  // pressure, a stale tile of the old frame could stay on screen (a dark square over the reactor, Dec 2026).
+  const repaint = () => {
+    if (!win || win.isDestroyed()) return;
+    win.webContents.invalidate();
+    send("hud:repaint", {});
+  };
+  for (const ev of ["restore", "show", "focus"]) win.on(ev, repaint);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: "deny" };
@@ -999,6 +1007,18 @@ if (!app.requestSingleInstanceLock()) {
   app.on("second-instance", () => summonWindow());
   app.setAppUserModelId("Jarvis.ClaudeCode");
   Menu.setApplicationMenu(null);
+
+  // A crashed or restarted GPU process can leave stale tiles behind: log it and repaint the HUD.
+  app.on("child-process-gone", (_e, d) => {
+    if (d.type !== "GPU") return;
+    log(`gpu process gone (${d.reason}, exit ${d.exitCode}); repainting`);
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) {
+        win.webContents.invalidate();
+        send("hud:repaint", {});
+      }
+    }, 800);
+  });
 
   app.whenReady().then(() => {
     log(`--- Jarvis ${PKG.version} start (pid ${process.pid}) in ${ROOT}`);

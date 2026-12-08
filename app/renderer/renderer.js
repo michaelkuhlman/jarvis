@@ -116,6 +116,9 @@ api.on("pty:exit", ({ exitCode, error }) => {
 
 // ------------------------------------------------------------------ reactor + visual state
 const reactor = new Reactor($("#reactor"));
+// main asks for a repaint after restore / show / a GPU process restart: rebuild the canvas backing store too
+api.on("hud:repaint", () => reactor.repaint());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reactor.repaint(); });
 
 function visualState() {
   if (ui.error && Date.now() < ui.errorUntil) return "error";

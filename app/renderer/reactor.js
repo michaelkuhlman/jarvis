@@ -5,7 +5,11 @@
 class Reactor {
   constructor(canvas, opts = {}) {
     this.c = canvas;
-    this.ctx = canvas.getContext("2d");
+    // willReadFrequently keeps this small canvas on the CPU: a GPU-backed canvas could leave a stale tile of an old
+    // frame on screen (a dark square with part of the working ring) after GPU memory pressure or a GPU restart.
+    this.ctx = canvas.getContext("2d", { willReadFrequently: true });
+    canvas.addEventListener("contextlost", () => { this.lost = true; });
+    canvas.addEventListener("contextrestored", () => { this.lost = false; this.repaint(); });
     this.state = opts.state || "idle";
     this.level = 0; // smoothed 0..1
     this.target = 0;
@@ -19,6 +23,7 @@ class Reactor {
     this.labels = opts.labels !== false;
     this.resize();
     new ResizeObserver(() => this.resize()).observe(canvas);
+    this._dpr = window.devicePixelRatio || 1;
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
   }
@@ -32,6 +37,13 @@ class Reactor {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.w = w;
     this.h = h;
+  }
+
+  // Drop and rebuild the backing store (also re-reads the size and the device pixel ratio), then draw at once.
+  repaint() {
+    this.c.width = 0;
+    this.resize();
+    this.draw(performance.now());
   }
 
   setState(s) {
@@ -64,13 +76,17 @@ class Reactor {
 
   _loop(now) {
     requestAnimationFrame(this._loop);
-    if (document.hidden) return;
+    if (document.hidden || this.lost) return;
     const dt = Math.min(0.05, (now - this.last) / 1000);
     // idle: ~30 fps is plenty
     if (this.state === "idle" || this.state === "off") {
       if (now - this.last < 32) return;
     }
     this.last = now;
+    if ((window.devicePixelRatio || 1) !== this._dpr) {
+      this._dpr = window.devicePixelRatio || 1;
+      this.resize(); // moved to a monitor with another scale: keep the rings sharp
+    }
     const p = this.palette();
     const k = Math.min(1, dt * 5);
     this.mix.r += (p.r - this.mix.r) * k;

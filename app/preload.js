@@ -2,7 +2,7 @@
 "use strict";
 const { contextBridge, ipcRenderer } = require("electron");
 
-const LISTEN = new Set(["pty:data", "pty:exit", "pty:start", "engine", "hook", "stats", "win:state", "update", "remote", "session:reset"]);
+const LISTEN = new Set(["pty:data", "pty:exit", "pty:start", "engine", "hook", "stats", "win:state", "update", "remote", "session:reset", "hud:repaint"]);
 const SEND = new Set(["pty:write", "pty:resize", "app:ready", "session", "voice:send", "engine", "clipboard:write", "open-external", "open-path", "win"]);
 const INVOKE = new Set(["settings:get", "settings:set", "clipboard:read", "cwd:pick", "remote:info", "remote:set", "name:suggest", "name:set", "stop:all"]);
 
