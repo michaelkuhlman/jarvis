@@ -53,6 +53,10 @@ raised to a normal level before speech-to-text. If it still cuts you off, raise 
 
 "slash compact" (or any "slash ...") is sent as `/compact`.
 
+Jarvis answers a few things itself, instantly, without asking Claude: "what time is it", "what's the date" and
+"status report" (systems, memory, what Claude is doing). When a task runs past two minutes, Jarvis says once that
+it is still working on it (⚙ Check-ins turns that off).
+
 ## Phone companion
 
 Click **PHONE** in the title bar and scan the QR code with the phone camera (same Wi-Fi as the PC). Then add it to

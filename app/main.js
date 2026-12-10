@@ -54,6 +54,8 @@ const DEFAULTS = {
   mic: true,
   acks: true,
   greeting: true,
+  checkins: true, // a spoken "still working on it" when a task runs long
+  checkinSeconds: 120,
   followupSeconds: 8,
   countdownMs: 2000,
   wakeThreshold: 0.5,
@@ -286,6 +288,7 @@ function onHook(ev) {
         saveSettings();
       }
       busy = true;
+      startTurnClock();
       const fromPhone = Date.now() - lastPhoneSendAt < 4000 ? lastPhoneCid || "phone" : "";
       const fromVoice = !fromPhone && Date.now() - lastVoiceSendAt < 4000;
       turnFromVoice = fromVoice;
@@ -301,6 +304,7 @@ function onHook(ev) {
       break;
     }
     case "PreToolUse": {
+      turnTools++;
       const tool = prettyTool(ev.tool_name || "?");
       const detail = toolDetail(ev.tool_name || "", ev.tool_input);
       send("hook", { type: "tool", tool, raw: ev.tool_name, detail });
@@ -309,6 +313,7 @@ function onHook(ev) {
     }
     case "Stop": {
       busy = false;
+      endTurnClock();
       const msg = ev.last_assistant_message || "";
       const spoken = spokenFrom(msg);
       const followup = turnFromVoice && settings.followupSeconds > 0 ? settings.followupSeconds : 0;
@@ -325,6 +330,7 @@ function onHook(ev) {
     }
     case "StopFailure": {
       busy = false;
+      endTurnClock();
       const error = String(ev.error || ev.message || "The request failed").slice(0, 300);
       send("hook", { type: "failure", error });
       remote.broadcast("failure", { error }, { remember: true });
@@ -345,6 +351,97 @@ function onHook(ev) {
       break;
     }
   }
+}
+
+
+// ------------------------------------------------------------------ JARVIS extras: check-ins and instant answers
+
+const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+// Small numbers as words, so every voice says them the same way.
+function says(n) {
+  n = Math.round(n);
+  if (n < 0) return "minus " + says(-n);
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? "-" + ONES[n % 10] : "");
+  if (n < 1000) return ONES[Math.floor(n / 100)] + " hundred" + (n % 100 ? " and " + says(n % 100) : "");
+  return String(n);
+}
+function saysMinutes(ms) {
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return m === 1 ? "a minute" : `${says(m)} minutes`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return `${h === 1 ? "an hour" : says(h) + " hours"}${r ? ` and ${r === 1 ? "a minute" : says(r) + " minutes"}` : ""}`;
+}
+function saysTime(d = new Date()) {
+  const h = d.getHours();
+  const m = d.getMinutes();
+  const h12 = h % 12 || 12;
+  if (m === 0) return h === 0 ? "midnight" : h === 12 ? "noon" : `${says(h12)} o'clock`;
+  const mm = m < 10 ? `oh ${says(m)}` : says(m);
+  return `${says(h12)} ${mm} ${h < 12 ? "a m" : "p m"}`;
+}
+
+// While Claude works on a long task, Jarvis says once that it is still at it, as a butler would.
+let turnStartedAt = 0;
+let turnTools = 0;
+let checkinTimer = null;
+function startTurnClock() {
+  turnStartedAt = Date.now();
+  turnTools = 0;
+  clearTimeout(checkinTimer);
+  const secs = Number(settings.checkinSeconds) || 120;
+  if (!settings.checkins) return;
+  checkinTimer = setTimeout(() => {
+    checkinTimer = null;
+    if (!busy || !settings.tts || turnFromPhone) return;
+    // Never talk over the user, a reply, or a menu Claude is waiting on.
+    if (engineSpeaking || ["listening", "transcribing", "followup"].includes(engineState)) return;
+    const n = turnTools;
+    const w = says(n);
+    const steps = n > 1 ? ` ${w.charAt(0).toUpperCase() + w.slice(1)} steps so far.` : "";
+    const lines = [
+      `Still working on it, ${addr()}.${steps}`,
+      `This one is taking a little while, ${addr()}.${steps}`,
+      `Still at it, ${addr()}. I'll tell you the moment it's done.`,
+    ];
+    engineCmd({ cmd: "speak", text: lines[Math.floor(Math.random() * lines.length)], id: `c${Date.now()}`, kind: "notice" });
+    send("hook", { type: "notice", message: `Check-in: still working after ${Math.round((Date.now() - turnStartedAt) / 1000)} s, ${n} tool calls` });
+  }, Math.max(30, secs) * 1000);
+}
+function endTurnClock() {
+  clearTimeout(checkinTimer);
+  checkinTimer = null;
+}
+
+let appStartedAt = Date.now();
+// Things Jarvis answers itself, instantly, without bothering Claude. Returns the spoken line, or "" to pass it on.
+function instantAnswer(text) {
+  const t = String(text || "").toLowerCase().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/, "").replace(/[.!?,]+/g, "").replace(/\s+/g, " ").trim();
+  if (/^(what time is it|what's the time|what is the time|time check|the time|what time is it now)( please)?$/.test(t)) {
+    return `It's ${saysTime()}, ${addr()}.`;
+  }
+  if (/^(what's the date|what is the date|what's today's date|what is today's date|what day is it|what day is it today|what's today)( please)?$/.test(t)) {
+    const d = new Date();
+    const day = d.toLocaleDateString("en-US", { weekday: "long" });
+    const month = d.toLocaleDateString("en-US", { month: "long" });
+    return `It's ${day}, ${month} ${ordinal(d.getDate())}, ${addr()}.`;
+  }
+  if (/^(status report|system status|systems check|status check|run a systems check|give me a status report|how are (we|you) doing|sitrep)( please)?$/.test(t)) {
+    const memUsed = Math.round((1 - os.freemem() / os.totalmem()) * 100);
+    const memLine = memUsed >= 90 ? `Memory is running hot at ${says(memUsed)} percent; I'd close something.` : `Memory at ${says(memUsed)} percent.`;
+    const claude = !term ? "Claude Code is offline." : busy ? `Claude is mid-task, ${saysMinutes(Date.now() - turnStartedAt)} in, ${says(turnTools)} steps so far.` : "Claude is idle and awaiting instructions.";
+    const parts = [engineStatus.mic && engineStatus.wake && engineStatus.stt && engineStatus.tts ? `All systems nominal, ${addr()}.` : `Running with a fault, ${addr()}; details on screen.`, memLine, claude, `I've been online for ${saysMinutes(Date.now() - appStartedAt)}.`];
+    return `${parts.join(" ")}`;
+  }
+  return "";
+}
+function ordinal(n) {
+  const special = { 1: "first", 2: "second", 3: "third", 5: "fifth", 8: "eighth", 9: "ninth", 12: "twelfth", 20: "twentieth", 30: "thirtieth" };
+  if (special[n]) return special[n];
+  if (n > 20 && n % 10) return `${TENS[Math.floor(n / 10)]}-${ordinal(n % 10)}`;
+  return says(n) + "th";
 }
 
 // ------------------------------------------------------------------ Claude Code in a pty
@@ -680,6 +777,7 @@ function stopEverything(via = "button") {
   if (busy && term) {
     term.write("\x1b");
     busy = false; // Claude Code sends no Stop hook for an interrupted turn
+    endTurnClock();
     turnFromVoice = false;
     turnFromPhone = "";
     remote.broadcast("busy", { busy: false });
@@ -735,8 +833,19 @@ function startEngine() {
 
 let greeted = false;
 const engineStatus = { mic: false, micDevice: "", wake: false, stt: false, tts: false };
+let engineState = "idle";
+let engineSpeaking = false;
 function onEngine(ev) {
   switch (ev.ev) {
+    case "state":
+      engineState = ev.state || "idle";
+      break;
+    case "speak_start":
+      engineSpeaking = true;
+      break;
+    case "speak_end":
+      engineSpeaking = false;
+      break;
     case "ready":
       engineReady = true;
       if (ENGINE_TEST && TEST_FEED.length) {
@@ -944,6 +1053,13 @@ ipcMain.handle("name:set", (_e, { userName, address } = {}) => {
 });
 ipcMain.on("session", (_e, mode) => startClaude(mode === "resume" ? "resume" : "new"));
 ipcMain.on("voice:send", (_e, text) => {
+  const quick = instantAnswer(text);
+  if (quick) {
+    log(`instant answer: ${String(text).slice(0, 80)}`);
+    send("hook", { type: "stop", spoken: quick, text: quick, background: 0, phone: false });
+    if (settings.tts) engineCmd({ cmd: "speak", text: quick, id: `q${Date.now()}`, kind: "reply", followup: settings.followupSeconds > 0 ? settings.followupSeconds : 0 });
+    return;
+  }
   const ok = sendPrompt(text);
   if (ok && settings.tts && settings.acks) {
     const acks = [`Right away, ${addr()}.`, `On it, ${addr()}.`, `Very good, ${addr()}.`, `Certainly, ${addr()}.`, "As you wish."];
@@ -959,7 +1075,7 @@ ipcMain.handle("settings:get", () => {
   return { ...pub, hookPort, claudeExe: findClaude(), status: { ...engineStatus }, version: PKG.version, addr: addr() };
 });
 ipcMain.handle("settings:set", (_e, patch) => {
-  const allowed = ["ttsEngine", "piperQuality", "voice", "speed", "fx", "tts", "mic", "acks", "greeting", "followupSeconds", "countdownMs", "wakeThreshold", "endpointSilence", "micBoost", "sttModel", "fontSize", "phoneSpeakOnPc"];
+  const allowed = ["ttsEngine", "piperQuality", "voice", "speed", "fx", "tts", "mic", "acks", "greeting", "checkins", "followupSeconds", "countdownMs", "wakeThreshold", "endpointSilence", "micBoost", "sttModel", "fontSize", "phoneSpeakOnPc"];
   for (const k of allowed) if (patch && k in patch) settings[k] = patch[k];
   saveSettings();
   engineCmd(engineConfig());

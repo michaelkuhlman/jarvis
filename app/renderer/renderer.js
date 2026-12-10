@@ -68,7 +68,10 @@ term.attachCustomKeyEventHandler((e) => {
     return false;
   }
   if (e.ctrlKey && !e.altKey && (e.key === "v" || e.key === "V")) {
-    api.invoke("clipboard:read").then((t) => t && term.paste(t));
+    // Returning false only stops xterm's key handling; the browser would still fire its own native "paste"
+    // event on xterm's textarea, and xterm pastes that too (the double paste). preventDefault cancels it.
+    e.preventDefault();
+    pasteClipboard();
     return false;
   }
   if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey) {
@@ -77,13 +80,26 @@ term.attachCustomKeyEventHandler((e) => {
   }
   return true;
 });
+// One paste path for Ctrl+V and right-click. A native paste event that still slips through within a moment of our own
+// paste (some Electron builds fire it on keyup) is dropped, so a link can never land twice.
+let lastPasteAt = 0;
+function pasteClipboard() {
+  lastPasteAt = Date.now();
+  api.invoke("clipboard:read").then((t) => t && term.paste(t));
+}
+$("#terminal").addEventListener("paste", (e) => {
+  if (Date.now() - lastPasteAt < 600) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
 $("#terminal").addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (term.hasSelection()) {
     api.send("clipboard:write", term.getSelection());
     term.clearSelection();
   } else {
-    api.invoke("clipboard:read").then((t) => t && term.paste(t));
+    pasteClipboard();
   }
 });
 
@@ -860,6 +876,7 @@ function buildDrawer() {
   row("Spoken replies", "Say Claude's short summary out loud", toggle("tts"));
   row("Acknowledgements", `“Right away, ${settings.addr || "sir"}.” when a voice request is sent`, toggle("acks"));
   row("Greeting at start-up", "", toggle("greeting"));
+  row("Check-ins", "A spoken “still working on it” when a task runs past two minutes", toggle("checkins"));
 
   sec("LISTENING");
   row("Wake word", "“Hey Jarvis” · lower = more sensitive", slider("wakeThreshold", 0.3, 0.8, 0.05, (v) => v.toFixed(2)));
