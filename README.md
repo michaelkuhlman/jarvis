@@ -2,7 +2,7 @@
 
 A voice interface for [Claude Code](https://claude.com/claude-code) on Windows, with a phone companion.
 
-Say **"Hey Jarvis"** and then your request. Jarvis shows what it heard and sends it after 2 seconds (Esc or
+Say **"Jarvis"** (or "Hey Jarvis") and then your request. Jarvis shows what it heard and sends it after 2 seconds (Esc or
 "cancel" stops it). It types the text into a real Claude Code session that runs inside the window, then speaks back
 a short summary in a calm British butler voice. The full answer stays on screen. After a spoken reply, Jarvis
 listens for 8 seconds for a follow-up with no wake word needed.
@@ -34,11 +34,11 @@ build if there is none).
 
 | | |
 |---|---|
-| "Hey Jarvis" | wake word (only while the app is open) |
+| "Jarvis" or "Hey Jarvis" | wake word (only while the app is open). A plain "Jarvis" is double-checked against the transcript |
 | Ctrl+Alt+J | talk without the wake word (works from any app) |
 | Esc | cancel listening, cancel a pending send, or stop Jarvis talking |
 | Enter (during the countdown) | send now. Click the text to edit it first |
-| "Hey Jarvis, stop" / "cancel" | interrupt and discard |
+| "Jarvis, stop" / "cancel" | interrupt and discard |
 | Shift+Enter | new line in the Claude prompt |
 | Right-click | copy the selection, or paste |
 | MUTE (Ctrl+Alt+M) | big button under the reactor: stop / start listening. Turns red while muted |

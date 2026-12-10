@@ -51,6 +51,10 @@ FRAME_S = FRAME / SR
 
 CONFIG = {
     "wake_threshold": 0.5,
+    # "Jarvis, <request>" in one breath only scores 0.1-0.5 on the hey_jarvis model (it wants "Hey" or a pause).
+    # A score between this and wake_threshold starts a "name check" recording: it is only sent if the
+    # transcript itself starts with "Jarvis". 0 turns this off.
+    "soft_wake_threshold": 0.08,
     # Text-to-speech engine: "piper" (the Jarvis voice) or "kokoro". Piper falls back to Kokoro if it fails to load.
     "tts_engine": os.environ.get("JARVIS_TTS_ENGINE", "piper"),
     "piper_quality": os.environ.get("JARVIS_PIPER_QUALITY", "high"),  # high | medium
@@ -70,7 +74,7 @@ CONFIG = {
     "stt_threads": 4,
     "mic": True,
     # Words whisper should expect. Extra words: data/vocab.txt (comma separated).
-    "vocab": "Hey Jarvis. Claude Code, git, GitHub, npm, Python, JavaScript, localhost, deploy, commit, pull request.",
+    "vocab": "Jarvis. Claude Code, git, GitHub, npm, Python, JavaScript, localhost, deploy, commit, pull request.",
     # Misheard phrase -> what was meant. Extra pairs: data/replacements.txt ("wrong = right" per line).
     "replacements": {
         "claw code": "Claude Code", "clod code": "Claude Code", "cloud code": "Claude Code",
@@ -168,6 +172,7 @@ def normalize_level(audio_int16, target=24000, max_gain=6.0):
 
 # ---------------------------------------------------------------- text helpers
 
+NAME_WORD = re.compile(r"\b(?:jarvis|jarvi|javis|jervis|jarvas|jarves|jarvus|jarviss)\b", re.I)
 WAKE_PREFIX = re.compile(
     r"^\s*(?:(?:hey|hi|hay|a|okay|ok|yo)[\s,.!-]*)?(?:jarvis|jarvi|javis|jervis|jarvas|jarvis's)\b[\s,.!?:;-]*",
     re.I)
@@ -752,6 +757,7 @@ class Listener(threading.Thread):
         self.n = 0
         self.lock = threading.Lock()
         self.pending = None  # deferred state change requested from other threads
+        self.soft = False  # current recording came from a low wake score: keep it only if "Jarvis" is in it
         self.noise_db = -55.0  # running estimate of the room's background level (boosted mic)
 
     def load(self):
@@ -799,6 +805,7 @@ class Listener(threading.Thread):
         self.speech_frames = 0
         self.silence = 0
         self.source = source
+        self.soft = False
         self.set_state("listening", source=source)
 
     def run(self):
@@ -839,6 +846,24 @@ class Listener(threading.Thread):
             emit("wake", score=round(score, 3))
             self._begin(now, "wake", preroll=10)
             return
+
+        soft = float(CONFIG.get("soft_wake_threshold") or 0)
+        if (soft and self.state == "idle" and score >= soft and not self.speaker.speaking
+                and now - self.last_wake > 1.5):
+            # Maybe a plain "Jarvis, ..." Record from 2 s back (so the name is in the audio) and let the
+            # transcript decide. No window summon or chime until it is confirmed.
+            self.last_wake = now
+            log(f"soft wake {score:.2f}: name check")
+            # no oww.reset() here: a rising "Hey Jarvis" must still reach wake_threshold and confirm at once
+            self._begin(now, "wake", preroll=len(self.ring))
+            self.soft = True
+            self.ignore_until = now
+            return
+        if self.state == "listening" and self.soft and score >= CONFIG["wake_threshold"]:
+            self.soft = False  # the full wake word came through after all
+            self.oww.reset()
+            log(f"wake {score:.2f} confirms the name check")
+            emit("wake", score=round(score, 3))
 
         if self.state == "listening":
             self._capture(x, vad, now)
@@ -885,15 +910,26 @@ class Listener(threading.Thread):
         audio = audio[:max(keep, SR // 2)]
         self.rec = []
         source = self.source
+        soft, self.soft = self.soft, False
         self.set_state("transcribing", source=source)
-        threading.Thread(target=self._transcribe, args=(audio, source), daemon=True).start()
+        threading.Thread(target=self._transcribe, args=(audio, source, soft), daemon=True).start()
 
-    def _transcribe(self, audio, source):
+    def _transcribe(self, audio, source, soft=False):
         try:
             audio, g = normalize_level(audio)
             if g > 1.0:
                 log(f"quiet recording, level x{g:.1f} before stt")
             raw, secs = self.stt.transcribe(audio)
+            if soft:
+                # The name has to be among the first few words, or this was not meant for Jarvis.
+                head = NOISE_TAGS.sub(" ", raw)
+                m = NAME_WORD.search(head)
+                if not m or len(head[:m.start()].split()) > 3:
+                    log(f"name check failed, dropped: {raw!r}")
+                    return
+                raw = head[m.start():]
+                log(f"name check ok: {raw!r}")
+                emit("wake", score=0, soft=True)
             text = clean_transcript(raw)
             if text:
                 emit("transcript", text=text, raw=raw, source=source, seconds=round(secs, 2))

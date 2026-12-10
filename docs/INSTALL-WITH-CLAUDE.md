@@ -60,7 +60,7 @@ answering its "what should I call you?" question.
 5. **Report to the user** in plain words, short:
    - Jarvis is installed; open it from the **Jarvis** icon on the desktop.
    - First time: tell Jarvis your name (type it or say it after the chime) and pick sir / ma'am / your name.
-   - Talk: say "Hey Jarvis" and then the request, or press Ctrl+Alt+J. Esc cancels.
+   - Talk: say "Jarvis" and then the request, or press Ctrl+Alt+J. Esc cancels.
    - Phone: click **PHONE** in the Jarvis title bar, scan the QR code (same Wi-Fi), then Add to Home Screen.
    - It updates itself daily at 1 PM Pacific, without touching their own changes.
    - Anything that failed or was skipped, and what they need to do about it.

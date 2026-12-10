@@ -149,7 +149,7 @@ function visualState() {
 }
 
 const LABELS = {
-  idle: ["STANDBY", () => "Say “Hey Jarvis”"],
+  idle: ["STANDBY", () => "Say “Jarvis”"],
   listening: ["LISTENING", () => `Go ahead, ${settings.addr || "sir"}.`],
   transcribing: ["PROCESSING", () => "Transcribing…"],
   confirm: ["CONFIRM", () => (settings.countdownMs > 0 ? "Sending shortly · Esc to cancel" : "Sending…")],
@@ -172,7 +172,7 @@ function updateVisual() {
   if (vs === "speaking") s = "";
   $("#state-sub").textContent = s;
   const sb = {
-    idle: "LISTENING FOR “HEY JARVIS”", listening: "RECORDING", transcribing: "TRANSCRIBING", confirm: "AWAITING CONFIRMATION",
+    idle: "LISTENING FOR “JARVIS”", listening: "RECORDING", transcribing: "TRANSCRIBING", confirm: "AWAITING CONFIRMATION",
     speaking: "SPEAKING", followup: "LISTENING FOR A FOLLOW-UP", working: "CLAUDE IS WORKING", off: "MIC OFF", error: "FAULT",
   }[vs];
   $("#sb-status").textContent = sb;
@@ -184,7 +184,7 @@ function updateVisual() {
   const mute = $("#btn-mute");
   mute.classList.toggle("muted", !ui.micOn);
   $("#btn-mute-lbl").textContent = ui.micOn ? "MUTE" : "MUTED";
-  mute.title = ui.micOn ? "Mute: stop listening for “Hey Jarvis” (Ctrl+Alt+M)" : "Muted. Click to listen again (Ctrl+Alt+M)";
+  mute.title = ui.micOn ? "Mute: stop listening for “Jarvis” (Ctrl+Alt+M)" : "Muted. Click to listen again (Ctrl+Alt+M)";
   $("#btn-stop").classList.toggle("armed", !!(ui.busy || ui.speaking || ui.confirm || ["listening", "transcribing", "followup"].includes(ui.engineState)));
 }
 
@@ -273,7 +273,7 @@ function renderVoice(mode, text = "") {
   switch (mode) {
     case "idle":
       el.classList.add("placeholder");
-      el.textContent = "Say “Hey Jarvis”, then your request. Or press Ctrl+Alt+J.";
+      el.textContent = "Say “Jarvis”, then your request. Or press Ctrl+Alt+J.";
       break;
     case "rec":
       el.classList.add("rec");
@@ -879,7 +879,7 @@ function buildDrawer() {
   row("Check-ins", "A spoken “still working on it” when a task runs past two minutes", toggle("checkins"));
 
   sec("LISTENING");
-  row("Wake word", "“Hey Jarvis” · lower = more sensitive", slider("wakeThreshold", 0.3, 0.8, 0.05, (v) => v.toFixed(2)));
+  row("Wake word", "“Jarvis” or “Hey Jarvis” · lower = more sensitive", slider("wakeThreshold", 0.3, 0.8, 0.05, (v) => v.toFixed(2)));
   row("Send countdown", "Time to cancel before a voice request is sent", slider("countdownMs", 0, 5000, 250, (v) => (v ? (v / 1000).toFixed(2) + "s" : "instant")));
   row("Follow-up window", "Listen without the wake word after a voice reply", slider("followupSeconds", 0, 15, 1, (v) => (v ? v + "s" : "off")));
   row("Pause before I stop listening", "How long you can pause mid-sentence · longer = fewer cut-offs", slider("endpointSilence", 0.8, 3, 0.1, (v) => v.toFixed(1) + "s"));
@@ -935,7 +935,7 @@ const boot = (() => {
   const steps = [
     ["core", "CORE INTERFACE"],
     ["mic", "AUDIO CAPTURE"],
-    ["wake", "WAKE WORD · HEY JARVIS"],
+    ["wake", "WAKE WORD · JARVIS"],
     ["stt", "SPEECH RECOGNITION · WHISPER"],
     ["tts", "VOICE SYNTHESIS"],
     ["claude", "CLAUDE CODE LINK"],
