@@ -7,7 +7,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-p = subprocess.Popen([os.path.join(ROOT, "venv", "Scripts", "python.exe"), "-u", os.path.join(ROOT, "engine", "engine.py")],
+p = subprocess.Popen([os.path.join(ROOT, "venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python"))), "-u", os.path.join(ROOT, "engine", "engine.py")],
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT)
 seen = {}
 levels = {"mic": [], "tts": []}

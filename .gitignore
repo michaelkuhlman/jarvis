@@ -6,6 +6,7 @@
 /models/
 /whispercpp/
 /.cache/
+/.tools/
 # Dev leftovers
 __pycache__/
 *.pyc

@@ -1,6 +1,6 @@
 # Jarvis
 
-A voice interface for [Claude Code](https://claude.com/claude-code) on Windows, with a phone companion.
+A voice interface for [Claude Code](https://claude.com/claude-code) on Windows and Mac, with a phone companion.
 
 Say **"Jarvis"** (or "Hey Jarvis") and then your request. Jarvis shows what it heard and sends it after 2 seconds (Esc or
 "cancel" stops it). It types the text into a real Claude Code session that runs inside the window, then speaks back
@@ -29,6 +29,20 @@ check. Running it again is safe.
 
 You need a Claude Code account. Jarvis uses the `claude` already installed on the PC (and installs the official
 build if there is none).
+
+## Install (Mac: Apple Silicon, macOS 14 or newer)
+
+Easiest: ask Claude Code to follow [docs/INSTALL-MAC-WITH-CLAUDE.md](docs/INSTALL-MAC-WITH-CLAUDE.md). Or by hand:
+
+```bash
+git clone https://github.com/michaelkuhlman/jarvis.git ~/Jarvis
+bash ~/Jarvis/scripts/setup-mac.sh --test
+open ~/Applications/Jarvis.app
+```
+
+No Homebrew or password needed. Click **Allow** when macOS asks for the microphone (it calls Jarvis "Electron"). The
+rest of this page is written for Windows. On a Mac, read Alt as Option, use Cmd+C / Cmd+V, and use
+`scripts/setup-mac.sh` and `scripts/update-mac.py` in place of the `.ps1` scripts. Intel Macs are not supported.
 
 ## Controls
 

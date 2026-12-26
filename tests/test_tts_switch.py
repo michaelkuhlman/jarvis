@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "data", "test-out")
 env = {**os.environ, "JARVIS_PIPER_QUALITY": "missing-on-purpose"}
-p = subprocess.Popen([os.path.join(ROOT, "venv", "Scripts", "python.exe"), "-u", os.path.join(ROOT, "engine", "engine.py"), "--test"],
+p = subprocess.Popen([os.path.join(ROOT, "venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python"))), "-u", os.path.join(ROOT, "engine", "engine.py"), "--test"],
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT, env=env)
 events = queue.Queue()
 threading.Thread(target=lambda: [events.put(json.loads(l)) for l in p.stdout], daemon=True).start()

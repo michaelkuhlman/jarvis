@@ -1,0 +1,59 @@
+# Installs Jarvis on a clean Apple Silicon Mac and tests it (no microphone or speakers needed).
+name: Mac install
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, macos]
+    paths-ignore: ["**.md", "scripts/*.ps1"]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up
+        run: bash scripts/setup-mac.sh
+      - name: Launcher and update check
+        run: |
+          plutil -lint "$HOME/Applications/Jarvis.app/Contents/Info.plist"
+          test -s "$HOME/Applications/Jarvis.app/Contents/Resources/jarvis.icns"
+          test -x "$HOME/Applications/Jarvis.app/Contents/MacOS/jarvis"
+          cat "$HOME/Applications/Jarvis.app/Contents/MacOS/jarvis"
+          launchctl print "gui/$(id -u)/com.jarvis.update-check" | head -5
+          venv/bin/python scripts/update-mac.py --check-only
+      - name: Whole app (voice engine, Claude terminal, phone server)
+        run: |
+          export JARVIS_ENGINE_TEST=1 JARVIS_DATA_DIR="$RUNNER_TEMP/jd" JARVIS_USER_DATA="$RUNNER_TEMP/ju"
+          export JARVIS_SCREENSHOT="$RUNNER_TEMP/jd/app.png" JARVIS_SCREENSHOT_AT=45000
+          mkdir -p "$JARVIS_DATA_DIR"
+          node_modules/electron/dist/Electron.app/Contents/MacOS/Electron . || true
+          cat "$JARVIS_DATA_DIR/jarvis.log" "$JARVIS_DATA_DIR/engine.log"
+          grep -q 'phone server on' "$JARVIS_DATA_DIR/jarvis.log"
+          grep -q 'spawn .*claude' "$JARVIS_DATA_DIR/jarvis.log"
+          ! grep -qE 'pty spawn failed|claude exited' "$JARVIS_DATA_DIR/jarvis.log"
+          grep -q 'tts engine piper-high ready' "$JARVIS_DATA_DIR/engine.log"
+          test -s "$JARVIS_SCREENSHOT"
+      - name: Voice engine test
+        if: always()
+        run: venv/bin/python tests/test_engine.py
+      - name: Wake name test
+        if: always()
+        run: venv/bin/python tests/test_name_only.py
+      - name: Voice fallback test
+        if: always()
+        run: venv/bin/python tests/test_tts_switch.py
+      - name: Audio device change test
+        if: always()
+        run: venv/bin/python tests/test_device_change.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jarvis-mac
+          path: |
+            ${{ runner.temp }}/jd/*.log
+            ${{ runner.temp }}/jd/*.png
+            data/*.log

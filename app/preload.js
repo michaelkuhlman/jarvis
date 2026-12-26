@@ -7,6 +7,7 @@ const SEND = new Set(["pty:write", "pty:resize", "app:ready", "session", "voice:
 const INVOKE = new Set(["settings:get", "settings:set", "clipboard:read", "cwd:pick", "remote:info", "remote:set", "name:suggest", "name:set", "stop:all"]);
 
 contextBridge.exposeInMainWorld("jarvis", {
+  platform: process.platform,
   on(channel, fn) {
     if (!LISTEN.has(channel)) throw new Error(`blocked channel ${channel}`);
     const h = (_e, payload) => fn(payload);

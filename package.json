@@ -1,8 +1,8 @@
 {
   "name": "jarvis",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
-  "description": "Jarvis: a voice-driven HUD around Claude Code for Windows, with a phone companion",
+  "description": "Jarvis: a voice-driven HUD around Claude Code for Windows and Mac, with a phone companion",
   "main": "app/main.js",
   "scripts": {
     "start": "electron .",

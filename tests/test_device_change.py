@@ -2,14 +2,14 @@
 
 PortAudio keeps the device list it saw at start-up. After headphones are plugged in or out, opening or starting the
 output stream fails ("There is no driver installed", PaErrorCode -9999), or the old device stops pulling audio. The
-reply must then play through the Windows default device instead of being lost, and speak_end must still come.
+reply must then play through the system default device instead of being lost, and speak_end must still come.
 
-Cases (fake sounddevice, fake synth, the winsound fallback recorded instead of played):
+Cases (fake sounddevice, fake synth, the default-device fallback recorded instead of played):
   1. OutputStream() raises        -> every sentence goes to the fallback, in order
   2. stream.start() raises        -> the same
   3. the device never pulls audio -> the stall guard hands the unplayed audio to the fallback within ~2 s
   4. a working device             -> no fallback, the buffer drains
-  5. the real winsound path plays a near-silent clip without errors
+  5. the real fallback (winsound / afplay) plays a near-silent clip without errors
 """
 import os
 import sys
@@ -71,7 +71,7 @@ def speaker():
     sp = engine.Speaker(lambda item: None)
     sp.played = []
     sp.synth = lambda text: np.full(int(RATE * 0.2), float(len(text)) / 1000.0, np.float32)
-    sp._play_winsound = lambda audio, rate: sp.played.append(len(audio))
+    sp._play_default = lambda audio, rate: sp.played.append(len(audio))
     return sp
 
 
@@ -97,8 +97,8 @@ check(sp.played == [] and not interrupted and sp._buffered() == 0, "4 a working 
 
 sp = engine.Speaker(lambda item: None)
 t = time.time()
-sp._play_winsound(np.full(int(RATE * 0.3), 1e-5, np.float32), RATE)  # inaudible
-check(0.25 < time.time() - t < 2.0 and sp.level == 0.0, "5 winsound plays a clip and returns", f"{time.time() - t:.2f}s")
+sp._play_default(np.full(int(RATE * 0.3), 1e-5, np.float32), RATE)  # inaudible
+check(0.25 < time.time() - t < 4.0 and sp.level == 0.0, "5 the default-device player plays a clip and returns", f"{time.time() - t:.2f}s")
 
 print("all checks passed" if not fails else f"{fails} check(s) FAILED")
 sys.exit(1 if fails else 0)

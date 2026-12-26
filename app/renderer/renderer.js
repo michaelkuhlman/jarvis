@@ -3,6 +3,7 @@
 
 const $ = (s) => document.querySelector(s);
 const api = window.jarvis;
+const WIN = api.platform === "win32";
 
 const VOICES = [
   ["bm_george", "George · British male"], ["bm_fable", "Fable · British male"], ["bm_daniel", "Daniel · British male"], ["bm_lewis", "Lewis · British male"],
@@ -22,14 +23,14 @@ const ui = {
 
 // ------------------------------------------------------------------ terminal
 const term = new Terminal({
-  fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
+  fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, Menlo, "Courier New", monospace',
   fontSize: 14,
   lineHeight: 1.1,
   cursorBlink: true,
   cursorStyle: "bar",
   scrollback: 8000,
   allowProposedApi: true,
-  windowsPty: { backend: "conpty", buildNumber: 26100 },
+  ...(WIN ? { windowsPty: { backend: "conpty", buildNumber: 26100 } } : {}),
   theme: {
     background: "#03090f", foreground: "#d6ecf5", cursor: "#4fd8ff", cursorAccent: "#03090f",
     selectionBackground: "rgba(79,216,255,0.32)",
@@ -62,12 +63,13 @@ term.attachCustomKeyEventHandler((e) => {
     api.send("engine", { cmd: "stop", reason: "esc" });
     return false;
   }
-  if (e.ctrlKey && !e.altKey && (e.key === "c" || e.key === "C") && term.hasSelection()) {
+  // Copy and paste with Ctrl on Windows; a Mac uses Cmd (the app menu), and Ctrl+C / Ctrl+V go to Claude Code.
+  if (WIN && e.ctrlKey && !e.altKey && (e.key === "c" || e.key === "C") && term.hasSelection()) {
     api.send("clipboard:write", term.getSelection());
     term.clearSelection();
     return false;
   }
-  if (e.ctrlKey && !e.altKey && (e.key === "v" || e.key === "V")) {
+  if (WIN && e.ctrlKey && !e.altKey && (e.key === "v" || e.key === "V")) {
     // Returning false only stops xterm's key handling; the browser would still fire its own native "paste"
     // event on xterm's textarea, and xterm pastes that too (the double paste). preventDefault cancels it.
     e.preventDefault();
@@ -920,7 +922,7 @@ function buildDrawer() {
   body.appendChild(links);
   const foot = document.createElement("div");
   foot.className = "dr-foot";
-  foot.textContent = `Jarvis ${settings.version || ""}\nclaude ${settings.claudeArgs.join(" ")}\nin ${settings.cwd}\nHotkey ${settings.hotkey.replace("Control", "Ctrl")} · Mic: ${ui.status.mic || "—"}`;
+  foot.textContent = `Jarvis ${settings.version || ""}\nclaude ${settings.claudeArgs.join(" ")}\nin ${settings.cwd}\nHotkey ${settings.hotkey.replace("Control", "Ctrl").replace("Alt", WIN ? "Alt" : "Option")} · Mic: ${ui.status.mic || "—"}`;
   foot.style.whiteSpace = "pre-line";
   body.appendChild(foot);
 }

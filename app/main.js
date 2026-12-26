@@ -3,7 +3,7 @@
 // and receives Claude Code hook events over localhost so it knows what to say out loud.
 "use strict";
 
-const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, shell, Menu, screen, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, globalShortcut, clipboard, shell, Menu, screen, dialog, systemPreferences } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -15,13 +15,20 @@ const { createRemote } = require("./remote-server");
 const PKG = require("../package.json");
 
 const ROOT = path.resolve(__dirname, "..");
+const WIN = process.platform === "win32";
+const MAC = process.platform === "darwin";
+// An app opened from the Finder gets a bare PATH: add the places setup-mac.sh and Claude Code install to.
+if (!WIN) {
+  const extra = [path.join(ROOT, ".tools", "bin"), path.join(ROOT, ".tools", "node", "bin"), path.join(os.homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
+  process.env.PATH = [...new Set([...extra, ...String(process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":").filter(Boolean)])].join(":");
+}
 // JARVIS_DATA_DIR / JARVIS_USER_DATA let a test copy run beside the real one without sharing settings.
 const DATA = process.env.JARVIS_DATA_DIR ? path.resolve(process.env.JARVIS_DATA_DIR) : path.join(ROOT, "data");
 if (process.env.JARVIS_USER_DATA) app.setPath("userData", path.resolve(process.env.JARVIS_USER_DATA));
 fs.mkdirSync(DATA, { recursive: true });
 const SETTINGS_PATH = path.join(DATA, "settings.json");
 const LOG_PATH = path.join(DATA, "jarvis.log");
-const PY = path.join(ROOT, "venv", "Scripts", "python.exe");
+const PY = WIN ? path.join(ROOT, "venv", "Scripts", "python.exe") : path.join(ROOT, "venv", "bin", "python");
 const ENGINE = path.join(ROOT, "engine", "engine.py");
 const HOOK = path.join(ROOT, "hooks", "jarvis-hook.mjs").replace(/\\/g, "/");
 // data/persona.md (yours, never touched by updates) wins over the shipped app/persona.md.
@@ -32,7 +39,7 @@ const UPDATE_REPORT = path.join(DATA, "update-report.json");
 const PENDING_SETUP = path.join(DATA, "pending-setup");
 const PHONE_TMP = path.join(DATA, "tmp", "phone");
 const CLAUDE_SETTINGS = path.join(DATA, "claude-settings.json");
-const ICON = path.join(ROOT, "assets", "jarvis.ico");
+const ICON = path.join(ROOT, "assets", WIN ? "jarvis.ico" : "jarvis.png");
 // Test hooks (never set by the desktop shortcut):
 //   JARVIS_SCREENSHOT=path.png  JARVIS_SCREENSHOT_AT=8000,20000   save PNGs at those ms, then quit
 //   JARVIS_ENGINE_TEST=1  JARVIS_TEST_FEED=a.wav;b.wav          engine reads WAVs instead of the mic
@@ -113,11 +120,12 @@ function Addr() {
   return a.charAt(0).toUpperCase() + a.slice(1);
 }
 
-// Windows account name, offered as the default on the first-run name question.
+// The account's full name, offered as the default on the first-run name question.
 function suggestedName() {
   let full = "";
   try {
-    const out = require("node:child_process").execFileSync("net", ["user", os.userInfo().username], { encoding: "utf8", windowsHide: true, timeout: 4000 });
+    if (MAC) full = require("node:child_process").execFileSync("id", ["-F"], { encoding: "utf8", timeout: 4000 }).trim();
+    const out = !WIN ? "" : require("node:child_process").execFileSync("net", ["user", os.userInfo().username], { encoding: "utf8", windowsHide: true, timeout: 4000 });
     const m = out.match(/^Full Name\s+(.+)$/m);
     if (m) full = m[1].trim();
   } catch {}
@@ -140,6 +148,12 @@ function writePersona() {
 
 function findClaude() {
   if (claudeCmd) return claudeCmd.exe;
+  if (!WIN) {
+    const found = process.env.PATH.split(":").map((d) => path.join(d, "claude")).find((p) => fs.existsSync(p));
+    if (!found) return "claude"; // not remembered, so RESUME / NEW finds it once it is installed
+    claudeCmd = { exe: found, pre: [] };
+    return claudeCmd.exe;
+  }
   const local = path.join(os.homedir(), ".local", "bin", "claude.exe");
   if (fs.existsSync(local)) claudeCmd = { exe: local, pre: [] };
   else {
@@ -455,8 +469,8 @@ let ptyFlush = null;
 function writeClaudeSettings() {
   // Hooks run in Git Bash, whose PATH often lacks node, so call node.exe by absolute path.
   const nodeDirs = String(process.env.PATH || "").split(path.delimiter).filter(Boolean)
-    .concat([path.join(process.env.ProgramFiles || "C:\\Program Files", "nodejs"), path.join(process.env.LOCALAPPDATA || "", "Programs", "nodejs")]);
-  const nodeExe = nodeDirs.map((d) => path.join(d, "node.exe")).find((x) => fs.existsSync(x));
+    .concat(!WIN ? [] : [path.join(process.env.ProgramFiles || "C:\\Program Files", "nodejs"), path.join(process.env.LOCALAPPDATA || "", "Programs", "nodejs")]);
+  const nodeExe = nodeDirs.map((d) => path.join(d, WIN ? "node.exe" : "node")).find((x) => fs.existsSync(x));
   const cmd = `${nodeExe ? `"${nodeExe.replace(/\\/g, "/")}"` : "node"} "${HOOK}"`;
   const h = [{ hooks: [{ type: "command", command: cmd, timeout: 5 }] }];
   const cfg = {
@@ -483,6 +497,7 @@ function claudeEnv() {
     if (k === "WT_SESSION" || k === "WT_PROFILE_ID" || k === "TERM_PROGRAM" || k === "TERM_PROGRAM_VERSION") continue;
     env[k] = v;
   }
+  if (!WIN && !env.LANG && !env.LC_ALL) env.LANG = "en_US.UTF-8"; // missing when opened from the Finder
   return {
     ...env,
     TELEGRAM_NOTIFY: "0", // a notification hook (if any) stays quiet: the user is talking to this session live
@@ -500,7 +515,7 @@ function startClaude(mode = "new") {
   const args = [...settings.claudeArgs, ...EXTRA_ARGS, "--settings", writeClaudeSettings(), "--append-system-prompt-file", writePersona()];
   if (mode === "resume" && settings.lastSessionId) args.push("--resume", settings.lastSessionId);
   const exe = findClaude();
-  args.unshift(...claudeCmd.pre);
+  if (claudeCmd) args.unshift(...claudeCmd.pre);
   log(`spawn ${exe} ${args.join(" ")} in ${settings.cwd} (${termSize.cols}x${termSize.rows})`);
   try {
     term = pty.spawn(exe, args, {
@@ -739,7 +754,11 @@ function announceUpdate(running) {
 function runPendingSetup() {
   // An update changed the npm or Python dependencies while Jarvis was open; install them now, with Jarvis closed.
   if (!fs.existsSync(PENDING_SETUP) || ENGINE_TEST || SCREENSHOT) return false;
-  log("pending dependency update: running setup.ps1 -DepsOnly -Relaunch");
+  log("pending dependency update: running setup (dependencies only), then restarting");
+  if (!WIN) {
+    spawn("/bin/bash", [path.join(ROOT, "scripts", "setup-mac.sh"), "--deps-only", "--relaunch"], { cwd: ROOT, detached: true, stdio: "ignore" }).unref();
+    return true;
+  }
   const ps = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const child = spawn(ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Minimized", "-File", path.join(ROOT, "scripts", "setup.ps1"), "-DepsOnly", "-Relaunch"], {
     cwd: ROOT,
@@ -801,13 +820,13 @@ function engineCmd(obj) {
 
 function startEngine() {
   if (!fs.existsSync(PY)) {
-    send("engine", { ev: "error", where: "engine", message: "Python venv missing: run scripts\\setup.ps1" });
+    send("engine", { ev: "error", where: "engine", message: `Python venv missing: run ${WIN ? "scripts\\setup.ps1" : "scripts/setup-mac.sh"}` });
     return;
   }
   engine = spawn(PY, ["-u", ENGINE, ...(ENGINE_TEST ? ["--test"] : [])], {
     cwd: ROOT,
     windowsHide: true,
-    env: { ...process.env, PYTHONIOENCODING: "utf-8", JARVIS_PARENT_PID: String(process.pid), JARVIS_DATA_DIR: DATA, TEMP: path.join(DATA, "tmp"), TMP: path.join(DATA, "tmp") },
+    env: { ...process.env, PYTHONIOENCODING: "utf-8", JARVIS_PARENT_PID: String(process.pid), JARVIS_DATA_DIR: DATA, TEMP: path.join(DATA, "tmp"), TMP: path.join(DATA, "tmp"), TMPDIR: path.join(DATA, "tmp") },
   });
   engineReady = false;
   const me = engine;
@@ -833,6 +852,18 @@ function startEngine() {
     }
   });
   engineCmd(engineConfig());
+}
+
+// macOS asks once for the microphone. Ask from the app itself, before the engine (a child process) opens it.
+async function askForMic() {
+  if (!MAC || ENGINE_TEST || SCREENSHOT) return;
+  try {
+    const ok = await systemPreferences.askForMediaAccess("microphone");
+    log(`microphone access: ${ok ? "granted" : "denied"}`);
+    if (!ok) send("engine", { ev: "error", where: "mic", message: "Microphone blocked: allow Electron in System Settings > Privacy & Security > Microphone, then restart Jarvis" });
+  } catch (e) {
+    log(`microphone request failed: ${e.message}`);
+  }
 }
 
 let greeted = false;
@@ -1126,7 +1157,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on("second-instance", () => summonWindow());
   app.setAppUserModelId("Jarvis.ClaudeCode");
-  Menu.setApplicationMenu(null);
+  // On a Mac, Cmd+C / Cmd+V / Cmd+Q only work through a menu.
+  Menu.setApplicationMenu(MAC ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]) : null);
 
   // A crashed or restarted GPU process can leave stale tiles behind: log it and repaint the HUD.
   app.on("child-process-gone", (_e, d) => {
@@ -1151,7 +1183,7 @@ if (!app.requestSingleInstanceLock()) {
       hookPort = server.address().port;
       log(`hook server on 127.0.0.1:${hookPort}`);
       createWindow();
-      startEngine();
+      askForMic().then(startEngine);
       startRemote();
       win.webContents.once("did-finish-load", () => setTimeout(() => announceUpdate(false), 4000));
     });

@@ -9,7 +9,7 @@ import json, os, queue, subprocess, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CLIPS = os.path.join(HERE, "clips")
-PY = os.path.join(ROOT, "venv", "Scripts", "python.exe")
+PY = os.path.join(ROOT, "venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
 p = subprocess.Popen([PY, "-u", os.path.join(ROOT, "engine", "engine.py"), "--test"], stdin=subprocess.PIPE,
                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", cwd=ROOT)
 events = queue.Queue()
@@ -57,3 +57,4 @@ t = wait_for("transcript", 60)
 check("'Jars of jam ...' is not a request", t is None, t and t["text"])
 p.kill()
 print(f"{sum(results)}/{len(results)} passed")
+raise SystemExit(0 if all(results) else 1)

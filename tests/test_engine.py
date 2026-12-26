@@ -20,7 +20,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 CLIPS = os.path.join(HERE, "clips")
-PY = os.path.join(ROOT, "venv", "Scripts", "python.exe")
+PY = os.path.join(ROOT, "venv", *(("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")))
 
 p = subprocess.Popen([PY, "-u", os.path.join(ROOT, "engine", "engine.py"), "--test"], stdin=subprocess.PIPE,
                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT)

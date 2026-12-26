@@ -1,7 +1,8 @@
 # Jarvis: notes for Claude Code sessions in this repo
 
-Jarvis is a Windows Electron app that wraps Claude Code with a voice interface and a phone companion. Read
-`README.md` first; installing on a new PC is `docs/INSTALL-WITH-CLAUDE.md`.
+Jarvis is an Electron app for Windows and Mac (Apple Silicon) that wraps Claude Code with a voice interface and a phone companion. Read
+`README.md` first; installing on a new PC is `docs/INSTALL-WITH-CLAUDE.md`, on a Mac
+`docs/INSTALL-MAC-WITH-CLAUDE.md`.
 
 ## Upstream
 
@@ -15,13 +16,15 @@ Pacific, so commit and push finished changes there; anything pushed reaches ever
 - `app/renderer/`: the desktop HUD. `app/persona.md`: the spoken-line instructions (`{{NAME}}`, `{{ADDRESS}}`).
 - `engine/engine.py`: wake word, speech-to-text, voices (JSON lines over stdio).
 - `scripts/setup.ps1`, `scripts/update.ps1`, `scripts/register-update-task.ps1`: install, update, scheduler.
+  Mac: `scripts/setup-mac.sh` (bash 3.2) and `scripts/update-mac.py`; keep versions, models and update rules in step.
+- `.github/workflows/mac.yml`: installs and tests Jarvis on a clean Mac. Check it after every push.
 - `tests/`: offline engine tests with generated clips.
 - `data/`: per-user state, git-ignored. **Never commit it, never write user-specific values into tracked files.**
 
 ## Rules
 
 - Everything personal belongs in `data/` (settings.json, persona.md, vocab.txt, replacements.txt,
-  pronunciations.txt). Tracked defaults must work for any user on any Windows PC: no absolute paths, no names.
+  pronunciations.txt). Tracked defaults must work for any user on any supported PC or Mac: no absolute paths, no names.
 - The updater is file-level: a file the user changed is never updated again. Keep shared logic in few files and
   prefer data-driven settings over edits users would make to code.
 - PowerShell scripts must run on Windows PowerShell 5.1, ASCII only. Call `npm.cmd`, not `npm` (npm.ps1 breaks

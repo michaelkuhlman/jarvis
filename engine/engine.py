@@ -6,7 +6,7 @@ Runs as a child process of the Electron app and talks JSON lines:
 
 Pieces:
   * openWakeWord "hey_jarvis" + Silero VAD (both ONNX, tiny, always on while the app is open)
-  * whisper.cpp (whisper-cli.exe) launched per utterance, so speech-to-text holds no memory when idle
+  * whisper.cpp (whisper-cli) launched per utterance, so speech-to-text holds no memory when idle
   * Piper (the Jarvis voice) or Kokoro (int8 ONNX), played sentence by sentence through the default output device
   * Phone companion: "transcribe_file" turns an uploaded WAV into text, "synth_file" renders a reply to a WAV file
 
@@ -21,7 +21,6 @@ for _var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_var, "1")
 
 import collections
-import ctypes
 import json
 import math
 import queue
@@ -85,7 +84,7 @@ STT_MODELS = {
     "base.en": os.path.join(MODELS, "ggml-base.en.bin"),
     "small.en": os.path.join(MODELS, "ggml-small.en-q5_1.bin"),
 }
-WHISPER_CLI = os.path.join(ROOT, "whispercpp", "Release", "whisper-cli.exe")
+WHISPER_CLI = os.path.join(ROOT, "whispercpp", "Release", "whisper-cli" + (".exe" if os.name == "nt" else ""))
 KOKORO_MODEL = os.path.join(MODELS, "kokoro-v1.0.int8.onnx")
 KOKORO_VOICES = os.path.join(MODELS, "voices-v1.0.bin")
 PIPER_DIR = os.path.join(MODELS, "piper")
@@ -551,7 +550,7 @@ class Speaker(threading.Thread):
         """Stream sentence by sentence through PortAudio. PortAudio keeps the device list it saw at start-up, so when the
         output device changes (headphones in or out, a Bluetooth headset) opening or starting the stream fails with
         "There is no driver installed" / PaErrorCode -9999, or the old device stops pulling audio. Then the rest of the
-        reply plays through Windows' current default device (winsound) instead of being lost."""
+        reply plays through the system's current default device (winsound, or afplay on a Mac) instead of being lost."""
         with self._buf_lock:
             self._buf.clear()
         done = []  # synthesized sentences, kept for the fallback
@@ -611,14 +610,16 @@ class Speaker(threading.Thread):
         if fallback and not self._stop.is_set():
             # what did not play yet: everything when the stream never started, else the unplayed tail
             rest = np.concatenate(done) if not started and done else (np.concatenate(left) if left else None)
-            log(f"tts audio device problem ({fallback}); playing through the Windows default device")
+            log(f"tts audio device problem ({fallback}); playing through the system default device")
             if rest is not None and len(rest):
-                self._play_winsound(rest, rate)
+                self._play_default(rest, rate)
         return self._stop.is_set()
 
-    def _play_winsound(self, audio, rate):
-        """Play float32 mono audio through the current Windows default output device (works after a device change)."""
-        import winsound
+    def _play_default(self, audio, rate):
+        """Play float32 mono audio through the current default output device (works after a device change)."""
+        winsound = player = None
+        if os.name == "nt":
+            import winsound
 
         fd, path = tempfile.mkstemp(prefix="jarvis-say-", suffix=".wav")
         os.close(fd)
@@ -629,7 +630,10 @@ class Speaker(threading.Thread):
                 w.setsampwidth(2)
                 w.setframerate(rate)
                 w.writeframes(pcm.tobytes())
-            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            if winsound:
+                winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+            else:
+                player = subprocess.Popen(["/usr/bin/afplay", path])
             hop = max(1, int(rate * 0.05))
             t_start = time.time()
             dur = len(audio) / rate
@@ -641,12 +645,19 @@ class Speaker(threading.Thread):
                 seg = audio[k:k + hop]
                 self.level = max(0.0, min(1.0, float(np.sqrt(np.mean(np.square(seg)))) * 4.0)) if len(seg) else 0.0
                 time.sleep(0.03)
-            if self._stop.is_set():
+            if player and not self._stop.is_set():
+                try:
+                    player.wait(timeout=3)  # afplay takes a moment to start, so it ends a little late
+                except subprocess.TimeoutExpired:
+                    pass
+            if self._stop.is_set() and winsound:
                 winsound.PlaySound(None, 0)
         except Exception:
-            log("winsound fallback error: " + traceback.format_exc())
+            log("default device fallback error: " + traceback.format_exc())
         finally:
             self.level = 0.0
+            if player and player.poll() is None:
+                player.kill()
             try:
                 os.remove(path)
             except OSError:
@@ -1033,6 +1044,13 @@ def parent_watch():
     pid = int(os.environ.get("JARVIS_PARENT_PID", "0") or 0)
     if not pid:
         return
+    if os.name != "nt":
+        while os.getppid() == pid:  # an orphan is handed to launchd, so its parent changes
+            time.sleep(1)
+        log("parent exited; engine quitting")
+        os._exit(0)
+    import ctypes
+
     k32 = ctypes.windll.kernel32
     SYNCHRONIZE = 0x00100000
     h = k32.OpenProcess(SYNCHRONIZE, False, pid)
