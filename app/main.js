@@ -453,7 +453,11 @@ let ptyBuf = "";
 let ptyFlush = null;
 
 function writeClaudeSettings() {
-  const cmd = `node "${HOOK}"`;
+  // Hooks run in Git Bash, whose PATH often lacks node, so call node.exe by absolute path.
+  const nodeDirs = String(process.env.PATH || "").split(path.delimiter).filter(Boolean)
+    .concat([path.join(process.env.ProgramFiles || "C:\\Program Files", "nodejs"), path.join(process.env.LOCALAPPDATA || "", "Programs", "nodejs")]);
+  const nodeExe = nodeDirs.map((d) => path.join(d, "node.exe")).find((x) => fs.existsSync(x));
+  const cmd = `${nodeExe ? `"${nodeExe.replace(/\\/g, "/")}"` : "node"} "${HOOK}"`;
   const h = [{ hooks: [{ type: "command", command: cmd, timeout: 5 }] }];
   const cfg = {
     hooks: {
